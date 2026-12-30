@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="ckb" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>سەنگەرساز</title>
+<meta name="claude:search" content="A Kurdish (Sorani) phone game where the player builds a defensive position in ten stages by picking the right answer to each challenge. Cartoon side view, three hearts, score and stars. A quiz-style builder game.">
+<style>
+body{margin:0;background:#2a150e;color:#fbeed8;font-family:system-ui,"Noto Naskh Arabic",Tahoma,sans-serif;line-height:1.7}
+main{max-width:460px;margin:0 auto;padding:12px}
+header{display:flex;justify-content:space-between;gap:8px;font-weight:700}
+canvas{display:block;width:100%;border-radius:14px;margin:8px 0}
+h1{font-size:1.1rem;margin:6px 0}
+button{display:block;width:100%;margin:8px 0;padding:12px;border:2px solid #d9a35c;border-radius:12px;background:#4a271a;color:inherit;font:inherit;cursor:pointer}
+button.ok{background:#2f6b37}button.no{background:#8c2f24}button:disabled{cursor:default;opacity:.85}
+#next{background:#e3f04a;color:#241208;font-weight:700}
+#msg{min-height:1.7em;margin:4px 0}
+.kurdistan-flag{width:104px;height:58px;margin:0 auto 8px;position:relative;display:flex;align-items:center;justify-content:center;background:linear-gradient(to bottom,#ed1c24 0 33.333%,#fff 33.333% 66.666%,#078930 66.666% 100%);border:1px solid #d9a35c;border-radius:5px;box-shadow:0 2px 7px #0005}
+.kurdistan-flag span{font-size:34px;line-height:1;color:#ffdf00;text-shadow:0 0 1px #a66b00}
+</style>
+</head>
+<body>
+<main>
+<div class="kurdistan-flag" role="img" aria-label="ئاڵای کوردستان"><span>☀</span></div>
+<header><span id="lv"></span><span id="hp"></span><span id="sc"></span></header>
+<canvas id="c" width="720" height="640" aria-label="دیمەنی سەنگەر"></canvas>
+<h1 id="q"></h1>
+<div id="opts"></div>
+<p id="msg" aria-live="polite"></p>
+<button id="next" hidden></button>
+</main>
+<script>
+// هەر ئاستێک: [ناو, پرسیار, وەڵامی ڕاست, هەڵە١, هەڵە٢, ڕوونکردنەوە]
+const L=[
+["چاڵ","هیچ پەنایەکت نییە. یەکەم هەنگاو چییە؟","خۆت درێژ دەکەیت و چاڵێک هەڵدەکەنیت","بە پێوە دەوەستیت","ئاگر دەکەیتەوە","چاڵێکی بچووک لە هیچ باشترە."],
+["ساتر","چۆن پێشەوەت دەپارێزیت؟","ساترێکی ئەستوور لە خۆڵ","پەردەیەکی قوماش","دیوارێکی شووشە","خۆڵی ئەستوور بەربەستێکی بەهێزە."],
+["خەندەق","ساتر بەس نییە، مەترسی لە سەرەوە دێت. چی دەکەیت؟","خەندەقێکی قووڵ","دەچیتە سەر ساتر","چەترێک هەڵدەدەیت","هەرچی قووڵتر بیت، پارێزراوتریت."],
+["زیگزاگ","خەندەقەکە بە چ شێوەیەک بێت؟","زیگزاگ","هێڵێکی ڕاست","بازنەیەکی گەورەی کراوە","هەر سووچێک دەبێتە قەڵغانێک."],
+["پەناگە","شوێنێک بۆ حەوانەوە و پاراستن دەوێت:","دار و چەند چین خۆڵ لەسەری","خێمەیەکی تەنک","تەنها پەتوو","سەقفی دار و خۆڵ بەرگەی زیاتر دەگرێت."],
+["چاودێری","چۆن ئاگاداری دەوروبەر دەبیت؟","شوێنی چاودێری، هەر کەسە و لایەک","هەموو پێکەوە دەنوون","هەموو یەک لا دەبینن","هەر یەکێک ئەوی تەنیشتی دەپارێزێت."],
+["تەلی دڕکاوی","چی پێشڕەوی دوژمن دەوەستێنێت؟","تەلی دڕکاوی لە پێش سەنگەر","تابلۆی «مەیەن»","گڵۆپی ڕووناک","بەربەست کات دەبەخشێت."],
+["تۆڕ و فریو","درۆنێک لە ئاسمانە! چی دەکەیت؟","تۆڕی شاردنەوە و سەنگەری ساختە","دەست بۆ درۆنەکە ڕادەوەشێنیت","جلی سووری گەش لەبەر دەکەیت","ئەوەی نەبینرێت، بە ئاسانی نابێتە ئامانج."],
+["جۆگەی ئاو","باران دەبارێت. چی پێویستە؟","جۆگە بۆ ئاو و تەختە بۆ دیوارەکان","هیچ، ئاو خۆی دەڕوات","دەرگای سەنگەر دادەخەیت","ئاو دیوارەکان دەڕووخێنێت."],
+["هێڵی دووەم","ئەگەر هێڵی یەکەم شکا، چی؟","هێڵی دووەم و ڕێگەی ئاو و بریندار","هەموو شت لە یەک شوێن","تەنها یەک دەرگا","هەمیشە پلانی دووەمت هەبێت."]];
+const $=i=>document.getElementById(i),g=$("c").getContext("2d");
+let S={i:0,hp:3,sc:0,done:false},anim=1,opts=[];
+const R=(x,y,w,h,c)=>{g.fillStyle=c;g.fillRect(x,y,w,h)};
+const O=(x,y,r,c)=>{g.fillStyle=c;g.beginPath();g.arc(x,y,r,0,7);g.fill()};
+function line(p,c,w){g.strokeStyle=c;g.lineWidth=w;g.beginPath();p.forEach((a,i)=>i?g.lineTo(...a):g.moveTo(...a));g.stroke()}
+function draw(){
+ const n=S.i+(S.done?1:0),has=k=>n>=k,t=k=>k===n&&S.done?anim:1;
+ const rain=S.i===8;
+ const sky=g.createLinearGradient(0,0,0,360);
+ sky.addColorStop(0,rain?"#26344a":"#7fb0c4");sky.addColorStop(1,rain?"#6a6f7a":"#f6d59a");
+ R(0,0,720,360,sky);if(!rain)O(600,90,36,"#fff3c4");
+ line([[0,340],[130,270],[250,330],[420,250],[560,320],[720,280]],"#8b7b86",14);
+ R(0,360,720,280,"#b9713c");R(0,480,720,160,"#8a4a28");R(0,570,720,70,"#5e2f1b");
+ for(let i=0;i<60;i++)O((i*137)%720,400+(i*89)%230,3+i%5,"#0002");
+ if(has(10)){g.globalAlpha=t(10);R(30,360,110,120,"#3b1d10");R(140,430,90,50,"#3b1d10");g.globalAlpha=1}
+ if(has(1))R(230,360,190,40*t(1),"#3b1d10");
+ if(has(3))R(270,360,100,130*t(3),"#3b1d10");
+ if(has(4)){ // نەخشەی سەرەوەی زیگزاگ
+  R(20,20,180,110,"#d8a565");g.globalAlpha=t(4);line([[35,75],[65,45],[95,100],[125,45],[155,100],[185,70]],"#3b1d10",18);g.globalAlpha=1}
+ if(has(2)){const h=90*t(2);g.fillStyle="#9a5a2e";g.beginPath();g.moveTo(420,362);g.quadraticCurveTo(500,362-h*2,590,362);g.fill()}
+ if(has(5)){const y=300+60*t(5);R(140,y,130,110,"#2c150b");for(let x=150;x<270;x+=24)O(x,y,12,"#c98d4e");R(135,y-32,140,20,"#9a5a2e")}
+ if(has(6)){g.globalAlpha=t(6);for(let i=0;i<3;i++)R(375+i*8,330-i*18,62-i*16,16,"#d6b27a");
+  g.fillStyle="#fff4a055";g.beginPath();g.moveTo(400,320);g.lineTo(720,220);g.lineTo(720,350);g.fill();g.globalAlpha=1}
+ if(has(7)){g.globalAlpha=t(7);g.strokeStyle="#333";g.lineWidth=3;for(let x=610;x<710;x+=18){g.beginPath();g.arc(x,344,18,0,7);g.stroke()}g.globalAlpha=1}
+ // کارەکتەر
+ const y=has(3)?475:has(1)?395:360,x=318;
+ R(x-16,y-32,13,32,"#3d4a2a");R(x+3,y-32,13,32,"#3d4a2a");R(x-22,y-86,44,58,"#5d7040");
+ R(x-22,y-52,44,7,"#d9a35c");O(x,y-104,21,"#d99b6c");R(x-22,y-129,44,17,"#34241c");R(x-12,y-96,24,9,"#2b1a12");O(x+8,y-108,3,"#111");
+ if(has(8)){const a=t(8);g.globalAlpha=a;for(let k=0;k<9;k++){line([[240+k*22,295],[270+k*22,335]],"#6f7d3a",4);line([[270+k*22,295],[240+k*22,335]],"#6f7d3a",4)}g.globalAlpha=1}
+ if(S.i===7){R(520,100,80,18,"#222");R(500,92,40,6,"#222");R(580,92,40,6,"#222");O(560,120,7,"#e33")}
+ if(has(9)){R(270,490,100*t(9),18,"#4d9fd6");for(let k=0;k<3;k++){R(270,380+k*35,8,28,"#c98d4e");R(362,380+k*35,8,28,"#c98d4e")}}
+ if(rain)for(let i=0;i<70;i++){const a=(i*97)%720,b=(i*53)%340;line([[a,b],[a-8,b+22]],"#cfe3ff88",2)}
+}
+function render(){
+ const end=S.hp<1||S.i>=L.length;
+ $("lv").textContent=end?"کۆتایی":`ئاست ${S.i+1}/10 · ${L[S.i][0]}`;
+ $("hp").textContent="❤️".repeat(S.hp)||"💔";$("sc").textContent=`خاڵ: ${S.sc}`;
+ $("opts").innerHTML="";$("msg").textContent="";$("next").hidden=true;
+ if(end){
+  $("q").textContent=S.hp<1?"سەنگەرەکە تەواو نەبوو. دووبارە هەوڵ بدە!":`پیرۆزە! سەنگەرەکەت تەواو بوو ${"⭐".repeat(S.hp)}`;
+  $("next").textContent="دووبارە یاری بکە";$("next").hidden=false;draw();return}
+ const l=L[S.i];$("q").textContent=l[1];
+ opts=[l[2],l[3],l[4]].sort(()=>Math.random()-.5);
+ opts.forEach(o=>{const b=document.createElement("button");b.textContent=o;b.onclick=()=>pick(b,o===l[2]);$("opts").append(b)});
+ if(S.done)win();else draw();
+}
+function win(){
+ [...$("opts").children].forEach(b=>{b.disabled=true;if(b.textContent===L[S.i][2])b.className="ok"});
+ $("msg").textContent="✅ "+L[S.i][5];$("next").textContent="ئاستی داهاتوو";$("next").hidden=false;draw();
+}
+function pick(b,right){
+ if(right){S.done=true;S.sc+=100;win();const s=performance.now();anim=0;
+  (function f(now){anim=Math.max(0,Math.min(1,(now-s)/700));draw();if(anim<1)requestAnimationFrame(f)})(s)}
+ else{b.className="no";b.disabled=true;S.hp--;S.sc=Math.max(0,S.sc-25);
+  if(S.hp<1)render();else{$("hp").textContent="❤️".repeat(S.hp);$("sc").textContent=`خاڵ: ${S.sc}`;$("msg").textContent="❌ هەڵەیە، دووبارە بیر بکەرەوە."}}
+}
+$("next").onclick=()=>{if(S.hp<1||S.i>=L.length)S={i:0,hp:3,sc:0,done:false};else{S.i++;S.done=false}anim=1;render()};
+window.claude?.hot?.snapshot(()=>S);
+function start(d){if(d&&"i" in d)S=d;render()}
+window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+</script>
+</body>
+</html>
